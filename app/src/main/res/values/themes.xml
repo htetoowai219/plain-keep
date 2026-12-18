@@ -1,0 +1,13 @@
+<resources>
+    <style name="Theme.PlainKeep" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F6F4EF</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <style name="Theme.PlainKeep.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#F6F4EF</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_mark_light</item>
+        <item name="postSplashScreenTheme">@style/Theme.PlainKeep</item>
+    </style>
+</resources>
