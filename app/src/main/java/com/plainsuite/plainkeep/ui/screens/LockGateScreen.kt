@@ -63,11 +63,12 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun LockGateScreen(
-    hasVault: Boolean,
+    isOnboarding: Boolean,
     biometricEnabled: Boolean,
     hasBiometricWrap: Boolean,
     vaultRepository: VaultRepository,
-    preferencesRepository: PreferencesRepository
+    preferencesRepository: PreferencesRepository,
+    onOnboardingComplete: () -> Unit
 ) {
     val colors = PlainTheme.colors
     val typography = PlainTheme.typography
@@ -78,7 +79,7 @@ fun LockGateScreen(
     val biometricAvailable = remember(context) {
         BiometricKeystoreManager.isBiometricAvailable(context)
     }
-    val canUnlockWithBiometrics = hasVault && biometricEnabled && hasBiometricWrap && biometricAvailable
+    val canUnlockWithBiometrics = !isOnboarding && biometricEnabled && hasBiometricWrap && biometricAvailable
 
     var passphrase by remember { mutableStateOf("") }
     var confirmPassphrase by remember { mutableStateOf("") }
@@ -147,9 +148,13 @@ fun LockGateScreen(
         errorMessage = null
         isBusy = true
         scope.launch {
-            val ok = vaultRepository.unlockWithPassphrase(chars)
+            val ok = runCatching { vaultRepository.unlockWithPassphrase(chars) }
+                .getOrElse {
+                    errorMessage = it.message ?: "Failed to unlock vault"
+                    false
+                }
             isBusy = false
-            if (!ok) {
+            if (!ok && errorMessage == null) {
                 errorMessage = "Incorrect master passphrase"
             }
         }
@@ -172,7 +177,12 @@ fun LockGateScreen(
         errorMessage = null
         isBusy = true
         scope.launch {
-            vaultRepository.createVault(chars)
+            val created = runCatching { vaultRepository.createVault(chars) }
+            if (created.isFailure) {
+                isBusy = false
+                errorMessage = created.exceptionOrNull()?.message ?: "Failed to create vault"
+                return@launch
+            }
             if (wantBiometric) {
                 val cipher = runCatching { BiometricKeystoreManager.createEncryptCipher() }.getOrNull()
                 if (cipher != null) {
@@ -187,18 +197,21 @@ fun LockGateScreen(
                                 val enrolled = vaultRepository.enrollBiometrics(authenticatedCipher)
                                 preferencesRepository.setBiometricEnabled(enrolled)
                                 isBusy = false
+                                onOnboardingComplete()
                             }
                         },
                         onError = {
                             scope.launch {
                                 preferencesRepository.setBiometricEnabled(false)
                                 isBusy = false
+                                onOnboardingComplete()
                             }
                         },
                         onCancel = {
                             scope.launch {
                                 preferencesRepository.setBiometricEnabled(false)
                                 isBusy = false
+                                onOnboardingComplete()
                             }
                         }
                     )
@@ -206,6 +219,7 @@ fun LockGateScreen(
                 }
             }
             isBusy = false
+            onOnboardingComplete()
         }
     }
 
@@ -267,16 +281,16 @@ fun LockGateScreen(
                         verticalArrangement = Arrangement.spacedBy(PlainSpacing.xs)
                     ) {
                         Text(
-                            text = if (hasVault) "Vault Locked" else "Create Master Vault",
+                            text = if (isOnboarding) "Create Master Vault" else "Vault Locked",
                             style = typography.headlineMd,
                             color = colors.onBackground,
                             textAlign = TextAlign.Center
                         )
                         Text(
-                            text = if (hasVault) {
-                                "Unlock to access your secure keys"
-                            } else {
+                            text = if (isOnboarding) {
                                 "Set a master passphrase for local AES-256 encryption"
+                            } else {
+                                "Unlock to access your secure keys"
                             },
                             style = typography.bodySm,
                             color = colors.mutedText,
@@ -284,7 +298,7 @@ fun LockGateScreen(
                         )
                     }
 
-                    if (!hasVault) {
+                    if (isOnboarding) {
                         val strength = remember(passphrase) {
                             PasswordGenerator.assessPassword(passphrase)
                         }
@@ -523,7 +537,7 @@ fun LockGateScreen(
                 }
 
                 Text(
-                    text = if (hasVault) "Offline · Local Vault" else "Offline · AES-256",
+                    text = if (isOnboarding) "Offline · AES-256" else "Offline · Local Vault",
                     style = typography.monoSm,
                     color = colors.mutedText
                 )

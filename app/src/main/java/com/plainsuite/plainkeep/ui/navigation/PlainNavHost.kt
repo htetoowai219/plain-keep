@@ -21,8 +21,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -79,13 +81,16 @@ fun PlainNavHost(container: AppContainer) {
     val blockScreenshots by container.preferencesRepository.blockScreenshots
         .collectAsStateWithLifecycle(initialValue = true)
 
-    if (!hasVault || !isUnlocked) {
+    var isOnboardingFlow by remember { mutableStateOf(!hasVault) }
+
+    if (!hasVault || !isUnlocked || isOnboardingFlow) {
         LockGateScreen(
-            hasVault = hasVault,
+            isOnboarding = !hasVault || isOnboardingFlow,
             biometricEnabled = biometricEnabled,
             hasBiometricWrap = hasBiometricWrap,
             vaultRepository = container.vaultRepository,
-            preferencesRepository = container.preferencesRepository
+            preferencesRepository = container.preferencesRepository,
+            onOnboardingComplete = { isOnboardingFlow = false }
         )
         return
     }

@@ -46,9 +46,11 @@ private infix fun ByteArray?.contentEqualsSafe(other: ByteArray?): Boolean {
     return this.contentEquals(other)
 }
 
-class VaultMetadataStore(context: Context) {
-    private val metaFile = File(context.filesDir, "vault_meta.dat")
-    private val tempFile = File(context.filesDir, "vault_meta.dat.tmp")
+class VaultMetadataStore(private val baseDir: File) {
+    constructor(context: Context) : this(context.filesDir)
+
+    private val metaFile = File(baseDir, "vault_meta.dat")
+    private val tempFile = File(baseDir, "vault_meta.dat.tmp")
 
     fun exists(): Boolean = metaFile.exists()
 
@@ -78,27 +80,30 @@ class VaultMetadataStore(context: Context) {
 
     @Synchronized
     fun write(metadata: VaultMetadata) {
+        baseDir.mkdirs()
         FileOutputStream(tempFile).use { fos ->
-            DataOutputStream(fos).use { out ->
-                out.writeByte(FORMAT_VERSION)
-                out.writeInt(metadata.iterations)
-                writeBytes(out, metadata.salt)
-                writeBytes(out, metadata.wrappedDekIv)
-                writeBytes(out, metadata.wrappedDekCiphertext)
-                val hasBio = metadata.hasBiometricWrap
-                out.writeBoolean(hasBio)
-                if (hasBio) {
-                    writeBytes(out, metadata.bioWrappedDekIv!!)
-                    writeBytes(out, metadata.bioWrappedDekCiphertext!!)
-                }
-                out.flush()
+            val out = DataOutputStream(fos)
+            out.writeByte(FORMAT_VERSION)
+            out.writeInt(metadata.iterations)
+            writeBytes(out, metadata.salt)
+            writeBytes(out, metadata.wrappedDekIv)
+            writeBytes(out, metadata.wrappedDekCiphertext)
+            val hasBio = metadata.hasBiometricWrap
+            out.writeBoolean(hasBio)
+            if (hasBio) {
+                writeBytes(out, metadata.bioWrappedDekIv!!)
+                writeBytes(out, metadata.bioWrappedDekCiphertext!!)
             }
+            out.flush()
             fos.fd.sync()
         }
         if (metaFile.exists()) {
             metaFile.delete()
         }
-        tempFile.renameTo(metaFile)
+        if (!tempFile.renameTo(metaFile)) {
+            tempFile.copyTo(metaFile, overwrite = true)
+            tempFile.delete()
+        }
     }
 
     private fun writeBytes(out: DataOutputStream, bytes: ByteArray) {

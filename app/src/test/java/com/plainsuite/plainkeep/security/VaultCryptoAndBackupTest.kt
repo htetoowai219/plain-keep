@@ -1,5 +1,7 @@
 package com.plainsuite.plainkeep.security
 
+import com.plainsuite.plainkeep.data.local.VaultMetadata
+import com.plainsuite.plainkeep.data.local.VaultMetadataStore
 import com.plainsuite.plainkeep.domain.EntryCategory
 import com.plainsuite.plainkeep.domain.VaultEntry
 import org.junit.Assert.assertArrayEquals
@@ -9,9 +11,33 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
 import javax.crypto.AEADBadTagException
 
 class VaultCryptoAndBackupTest {
+
+    @Test
+    fun metadataStoreWriteSyncAndReadRoundTripSucceeds() {
+        val tempDir = Files.createTempDirectory("plainkeep_meta_test").toFile()
+        try {
+            val store = VaultMetadataStore(tempDir)
+            assertFalse(store.exists())
+
+            val metadata = VaultMetadata(
+                salt = VaultCrypto.randomBytes(VaultCrypto.SALT_BYTES),
+                iterations = VaultCrypto.DEFAULT_PBKDF2_ITERATIONS,
+                wrappedDekIv = VaultCrypto.randomBytes(VaultCrypto.IV_BYTES),
+                wrappedDekCiphertext = VaultCrypto.randomBytes(48),
+                bioWrappedDekIv = VaultCrypto.randomBytes(VaultCrypto.IV_BYTES),
+                bioWrappedDekCiphertext = VaultCrypto.randomBytes(48)
+            )
+            store.write(metadata)
+            assertTrue(store.exists())
+            assertEquals(metadata, store.read())
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 
     @Test
     fun aesGcmRoundTripWithPbkdf2KeySucceeds() {
